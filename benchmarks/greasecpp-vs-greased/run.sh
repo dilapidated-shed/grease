@@ -104,9 +104,11 @@ run_case() {
   executable=$1
   mode=$2
   case_file=$3
+  # An optional timing command must see the same argv as the correctness run.
+  shift 3
   case "$mode" in
-    run) "$executable" "$case_file" ;;
-    parse) "$executable" --ast-format none -n "$case_file" ;;
+    run) "$@" "$executable" "$case_file" ;;
+    parse) "$@" "$executable" --ast-format none -n "$case_file" ;;
     *) fail "unknown benchmark mode: $mode" ;;
   esac
 }
@@ -132,7 +134,12 @@ if command -v git >/dev/null 2>&1 && git -C "$repo_root" rev-parse --is-inside-w
   if repo_revision=$(git -C "$repo_root" rev-parse HEAD 2>/dev/null); then
     printf 'repository_revision\t%s\n' "$repo_revision" >> "$metadata"
   fi
-  if [ -e "$repo_root/source" ] && source_revision=$(git -C "$repo_root/source" rev-parse HEAD 2>/dev/null); then
+  # An empty submodule directory inherits the parent repository in git -C.
+  # Record the pin separately from the local checkout, if any.
+  if pin=$(git -C "$repo_root" rev-parse --verify HEAD:source 2>/dev/null); then
+    printf 'source_pin\t%s\n' "$pin" >> "$metadata"
+  fi
+  if [ -e "$repo_root/source/.git" ] && source_revision=$(git -C "$repo_root/source" rev-parse HEAD 2>/dev/null); then
     printf 'source_revision\t%s\n' "$source_revision" >> "$metadata"
   fi
 fi
@@ -168,6 +175,19 @@ while IFS="$(printf '\t')" read -r case_name mode expected_stdout purpose; do
       executable=$greasecpp
     else
       executable=$greased
+    fi
+
+    if [ "$case_name" = 07_external_command.ysh ]; then
+      # A builtin can print the expected result without starting a process.
+      # With no executable cat, this workload must fail before the final echo.
+      missing_status=0
+      PATH=/dev/null "$executable" "$case_file" \
+        >"$results_root/$implementation.missing-cat.stdout" \
+        2>"$results_root/$implementation.missing-cat.stderr" || missing_status=$?
+      printf '%s_missing_cat_status\t%s\n' "$implementation" "$missing_status" >> "$metadata"
+      if [ "$missing_status" -ne 127 ] || [ -s "$results_root/$implementation.missing-cat.stdout" ]; then
+        fail "$implementation did not require an external cat"
+      fi
     fi
 
     stdout_file="$results_root/$case_name.$implementation.stdout"
@@ -311,22 +331,10 @@ if [ -n "$time_bin" ]; then
       i=1
       while [ "$i" -le "$resource_repetitions" ]; do
         usage_file="$results_root/.usage"
-        case "$mode" in
-          run)
-            if "$time_bin" -f '%U\t%S\t%M\t%F\t%R' -o "$usage_file"                 "$executable" "$case_file" >/dev/null 2>/dev/null; then
-              :
-            else
-              fail "resource measurement failed for $implementation $case_name"
-            fi
-            ;;
-          parse)
-            if "$time_bin" -f '%U\t%S\t%M\t%F\t%R' -o "$usage_file"                 "$executable" -n "$case_file" >/dev/null 2>/dev/null; then
-              :
-            else
-              fail "resource measurement failed for $implementation $case_name"
-            fi
-            ;;
-        esac
+        if ! run_case "$executable" "$mode" "$case_file" \
+            "$time_bin" -f '%U\t%S\t%M\t%F\t%R' -o "$usage_file" >/dev/null 2>/dev/null; then
+          fail "resource measurement failed for $implementation $case_name"
+        fi
         IFS="$(printf '\t')" read -r user_sec system_sec max_rss_kb major_faults minor_faults < "$usage_file"
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n'           "$case_name" "$implementation" "$i" "$user_sec" "$system_sec"           "$max_rss_kb" "$major_faults" "$minor_faults" >> "$resources"
         i=$((i + 1))
