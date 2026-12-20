@@ -52,7 +52,7 @@ override flags = -conf= -fPIC -w -Iysh/d/source -Jstdlib -J. \
 
 package: preflight
 	$(eval override work := $(shell test -z "$$(printf '%s' "$$TMPDIR" | LC_ALL=C tr -d 'a-zA-Z0-9_./-')" && mktemp -d --tmpdir grease-d.XXXXXXXXXX))
-	test -d "$(work)" && test "$(words $(work))" = 1 && test "$(realpath -- "$(work)")" = "$(work)"
+	test -d "$(work)" && test "$(words $(work))" = 1 && test "$$(realpath -- "$(work)")" = "$(work)"
 	@echo "Icky DMD bootstrap directory $(work)"
 	$(call fetch,ick,dilapidated-shed/ick,$(ICK_REVISION))
 	$(call fetch,runtime,dlang/dmd,$(DRUNTIME_REVISION))
