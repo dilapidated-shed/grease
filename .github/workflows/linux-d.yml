@@ -1,0 +1,39 @@
+name: Grease D Linux package
+
+on:
+  pull_request:
+    branches: [grease]
+  push:
+    branches: [grease]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-d:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y build-essential ldc libreadline-dev gawk cmake
+      - name: Bootstrap Icky DMD and build the recorded gitlink
+        run: make -f host/linux-d.mk package OUTPUT="$RUNNER_TEMP/grease-linux-d"
+      - name: Preserve permissions and links across transport
+        run: tar -czf grease-linux-x86_64-d.tar.gz -C "$RUNNER_TEMP/grease-linux-d" .
+      - run: mkdir "$RUNNER_TEMP/relocated"
+      - run: tar -xzf grease-linux-x86_64-d.tar.gz -C "$RUNNER_TEMP/relocated"
+      - run: make -s -f host/linux-d.mk verify OUTPUT="$RUNNER_TEMP/relocated"
+      - name: Run installed commands, native examples and rejection tests
+        run: '"$RUNNER_TEMP/relocated/bin/grease" host/qualify.grease "$RUNNER_TEMP/relocated"'
+      - run: sha256sum grease-linux-x86_64-d.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grease-linux-x86_64-d-${{ github.event.pull_request.head.sha || github.sha }}
+          path: grease-linux-x86_64-d.tar.gz
+          if-no-files-found: error
+          compression-level: 0

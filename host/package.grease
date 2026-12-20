@@ -1,0 +1,51 @@
+#!/usr/bin/env grease
+# Executed by the just-built interpreter. The D compiler and dependency
+# worktrees are private to this bootstrap. Only the package leaves it.
+set -eu -o pipefail
+assert [len(ARGV) === 4]
+var parent_commit = ARGV[0]
+var source_commit = ARGV[1]
+var work = ARGV[2]
+var output = ARGV[3]
+var root = $(pwd)
+assert [$(git rev-parse HEAD) === parent_commit]
+assert [$(git rev-parse HEAD:source) === source_commit]
+assert [$(git -C source rev-parse HEAD) === source_commit]
+git diff --quiet --ignore-submodules=none HEAD --
+var compiler = $(git -C "$work/ick" rev-parse HEAD)
+var runtime = $(git -C "$work/runtime" rev-parse HEAD)
+var phobos = $(git -C "$work/phobos" rev-parse HEAD)
+var stage = "$work/package"
+mkdir -p "$stage/bin" "$stage/licenses" "$stage/receipts"
+install -m 755 "$work/ysh-d" "$stage/bin/grease"
+ln "$stage/bin/grease" "$stage/bin/ysh"
+cp "$work/oils/LICENSE.txt" "$stage/licenses/Oils.txt"
+cp "$work/runtime/LICENSE.txt" "$stage/licenses/DMD.txt"
+cp "$work/phobos/LICENSE_1_0.txt" "$stage/licenses/Phobos.txt"
+
+cd "$stage"
+readelf -d bin/grease > "$work/needed"
+env -u LD_PRELOAD ldd bin/grease > "$work/resolved"
+if grep -E 'libstdc\+\+|libc\+\+|libcxx|not found' "$work/needed" "$work/resolved" {
+  echo 'Unexpected C++ dependency or missing shared library' >&2
+  exit 1
+}
+bin/grease --version | grep -Fx 'Implementation: native D translation (partial)'
+bin/grease -c 'var answer = 6 * 7; write -- "grease=$answer"' > "$work/smoke"
+printf 'grease=42\n' | cmp - "$work/smoke"
+bin/ysh -c 'false ∨ echo canonical-grease' > "$work/alias"
+printf 'canonical-grease\n' | cmp - "$work/alias"
+var digest = $(sha256sum < bin/grease | cut -d ' ' -f 1)
+printf 'schema\tgrease-linux-d-v1\nplatform\tlinux-x86_64\ntoolchain\tick\n' > receipts/build.tsv
+printf 'grease_revision\t%s\noils_revision\t%s\n' "$parent_commit" "$source_commit" >> receipts/build.tsv
+printf 'ick_revision\t%s\ndruntime_revision\t%s\nphobos_revision\t%s\nruntime_sha256\t%s\n' \
+  "$compiler" "$runtime" "$phobos" "$digest" >> receipts/build.tsv
+sha256sum bin/grease bin/ysh licenses/DMD.txt licenses/Oils.txt licenses/Phobos.txt receipts/build.tsv > SHA256SUMS
+make -s -C "$root" -f host/linux-d.mk verify OUTPUT="$stage"
+
+# A caller can give us an empty directory created by mktemp, including one on
+# another filesystem. Never merge with a pre-existing installation.
+test -z "$(ls -A -- "$output")"
+cp -a bin licenses receipts SHA256SUMS "$output/"
+make -s -C "$root" -f host/linux-d.mk verify OUTPUT="$output"
+cat "$output/receipts/build.tsv"

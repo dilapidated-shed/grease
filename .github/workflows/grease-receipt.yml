@@ -3,7 +3,7 @@ name: grease-receipt
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, grease]
 
 permissions:
   contents: read
