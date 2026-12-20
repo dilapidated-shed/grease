@@ -42,6 +42,12 @@ archived from the recorded Oils commit. A private build directory under
 without spaces or shell metacharacters. A failed bootstrap leaves the directory
 named in the log for inspection. Success removes it.
 
+The Linux job builds twice on one runner with different scratch paths. It
+compares executable bytes and every packaged file digest, then normalizes
+tar member order, ownership, modes and timestamps. This checks the installed
+files for one revision and host toolchain. Other systems can link different
+runtime objects. The package receipt changes on each Grease revision.
+
 Both `bin/grease` and `bin/ysh` name the same executable. Preserve the hard link
 with tar or `cp -a`. The receipt in `receipts/build.tsv` binds its SHA-256 to
 the Grease, Oils, compiler and runtime revisions. Offline verification checks

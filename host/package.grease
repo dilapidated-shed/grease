@@ -24,6 +24,12 @@ cp "$work/runtime/LICENSE.txt" "$stage/licenses/DMD.txt"
 cp "$work/phobos/LICENSE_1_0.txt" "$stage/licenses/Phobos.txt"
 
 cd "$stage"
+if LC_ALL=C grep -aFq -- "$work/" bin/grease {
+  echo 'D executable embeds a private build path' >&2
+  exit 1
+} else {
+  test "$?" -eq 1
+}
 readelf -d bin/grease > "$work/needed"
 env -u LD_PRELOAD ldd bin/grease > "$work/resolved"
 if grep -E 'libstdc\+\+|libc\+\+|libcxx|not found' "$work/needed" "$work/resolved" {

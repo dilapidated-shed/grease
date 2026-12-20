@@ -46,8 +46,10 @@ identity:
 
 override dmd = $(work)/runtime/generated/linux/release/64/dmd
 override phobos = $(work)/phobos/generated/linux/release/64/libphobos2.a
+# D embeds import paths in diagnostics. Keep them relative both when building
+# Phobos and when compiling from the sibling Oils archive.
 override flags = -conf= -fPIC -w -Iysh/d/source -Jstdlib -J. \
-	-I$(work)/runtime/druntime/import -I$(work)/phobos $(phobos) \
+	-I../runtime/druntime/import -I../phobos $(phobos) \
 	-defaultlib= -debuglib= -L-lpthread -L-lm -L-ldl
 
 package: preflight
@@ -62,7 +64,7 @@ package: preflight
 	$(dmd) --version
 	$(MAKE) -C $(work)/runtime/druntime -j$(JOBS) MODEL=64 OS=linux BUILD=release SHARED=0 DMD=$(dmd)
 	$(MAKE) -C $(work)/phobos -j$(JOBS) MODEL=64 OS=linux BUILD=release SHARED=0 \
-		USE_IMPORTC=1 DMD_DIR=$(work)/runtime DMD=$(dmd)
+		USE_IMPORTC=1 DMD_DIR=../runtime DMD=$(dmd)
 	# Compile only committed material, including standard library imports.
 	git -C source archive -o $(work)/source.tar $(oils_revision) ysh/d/source stdlib oils-version.txt LICENSE.txt
 	mkdir $(work)/oils
