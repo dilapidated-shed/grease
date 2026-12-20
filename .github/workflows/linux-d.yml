@@ -23,8 +23,18 @@ jobs:
       - run: sudo apt-get install -y build-essential ldc libreadline-dev gawk cmake
       - name: Bootstrap Icky DMD and build the recorded gitlink
         run: make -f host/linux-d.mk package OUTPUT="$RUNNER_TEMP/grease-linux-d"
-      - name: Preserve permissions and links across transport
-        run: tar -czf grease-linux-x86_64-d.tar.gz -C "$RUNNER_TEMP/grease-linux-d" .
+      - run: mkdir "$RUNNER_TEMP/alternate-build-root"
+      - name: Rebuild from pinned sources in another scratch directory
+        run: TMPDIR="$RUNNER_TEMP/alternate-build-root" make -f host/linux-d.mk package OUTPUT="$RUNNER_TEMP/rebuilt"
+      - name: Check executable bytes and every installed file digest
+        run: |
+          cmp "$RUNNER_TEMP/grease-linux-d/bin/grease" "$RUNNER_TEMP/rebuilt/bin/grease"
+          cmp "$RUNNER_TEMP/grease-linux-d/SHA256SUMS" "$RUNNER_TEMP/rebuilt/SHA256SUMS"
+      - name: Preserve links and normalize archive metadata
+        run: >-
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner
+          --mode=u+rwX,go+rX,go-w -czf grease-linux-x86_64-d.tar.gz
+          -C "$RUNNER_TEMP/grease-linux-d" .
       - run: mkdir "$RUNNER_TEMP/relocated"
       - run: tar -xzf grease-linux-x86_64-d.tar.gz -C "$RUNNER_TEMP/relocated"
       - run: make -s -f host/linux-d.mk verify OUTPUT="$RUNNER_TEMP/relocated"
