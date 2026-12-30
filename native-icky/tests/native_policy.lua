@@ -47,7 +47,15 @@ assert(not pcall(native.open_at_action, interpreter, cwd, "bad\0path"), "zero by
 assert(not pcall(native.open_at_action, interpreter, cwd, "entry", nil, "384"), "text was admitted as a mode")
 assert(not pcall(native.open_at_action, interpreter, cwd, "entry", {"read-only", extra ← "create"}), "named flag entry was ignored")
 local other ← native.new_interpreter()
-assert(not pcall(native.close_action, other, created.value), "foreign handle admitted")
+-- Use two live directory handles here. The stale generation was tested above.
+local other_cwd ← native.working_directory(other)
+local second ← native.evaluate(other,
+  native.open_at_action(other, other_cwd, arg[1], {"read-only", "directory"}))
+assert(second.ok and second.directory)
+local own_close ← native.close_action(other, second.value)
+assert(not pcall(native.close_action, other, directory.value), "foreign handle admitted")
+assert(not pcall(native.close_action, interpreter, second.value), "foreign handle admitted")
+assert(native.evaluate(other, own_close).ok, "same-owner close failed")
 assert(not pcall(native.evaluate, other, planned), "foreign action admitted")
 local rejected ← composition.sequence(interpreter, {
   native.open_at_action(interpreter, directory.value, "missing", {"read-only", "write-only"}),

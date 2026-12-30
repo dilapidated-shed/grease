@@ -76,9 +76,11 @@ proc rejected_bridge (name, expression, diagnostic) {
     echo "FAIL broken Lua bridge $name was accepted" >&2
     exit 1
   }
-  rg -F "$diagnostic" "$output/$name.stderr"
+  rg -F 'LUA_NATIVE_FIXTURE_FAILED:' "$output/$name.stderr" | rg -F "$diagnostic"
 }
-rejected_bridge foreign-handle 's/handle->owner == owner/handle->owner != NULL/' 'foreign handle admitted'
+# The mutant still uses the checked interpreter argument. Only equality
+# with the handle's owner is lost, so -Werror must not reject it first.
+rejected_bridge foreign-handle 's/handle->owner == owner/owner != NULL/' 'foreign handle admitted'
 rejected_bridge foreign-action 's/action->owner == owner/action->owner != NULL/' 'foreign action admitted'
 rejected_bridge missing-disposal 's/grease_native_interpreter_free(owner->interpreter);/(void)owner->interpreter;/' 'interpreter collection leaked a descriptor'
 
