@@ -1,6 +1,8 @@
 #!/usr/bin/env ysh
 
-for i in (0 .. 200) {
+# Both shells normally replace bare cat with a builtin in scripts.
+shopt -u rewrite_extern
+for i in (0 ..< 200) {
   cat /dev/null
 }
 echo 200

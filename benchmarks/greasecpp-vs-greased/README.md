@@ -25,12 +25,20 @@ before timing begins. A semantic mismatch stops the run.
 | 04_function_call.ysh | repeated Grease proc dispatch |
 | 05_string.ysh | immutable string construction and length |
 | 06_list.ysh | typed List creation, iteration and len() |
-| 07_external_command.ysh | repeated external process launch |
+| 07_external_command.ysh | 200 external launches of cat with builtin rewriting disabled |
 | 08_pipeline.ysh | repeated pipe setup plus external commands |
 
 The empty case is a fresh-process measurement, not a claim about cold kernel
 page cache or cold storage. If cold-cache behavior matters, control that
 separately and record the condition.
+
+Use half-open ranges (`0 ..< n`) for exactly n iterations. Both current
+shells reject the old `0 .. n` syntax. Case 07 disables `rewrite_extern`
+because noninteractive YSH can handle `cat /dev/null` internally even when
+`type cat` reports a file. The untimed gate also removes access to external
+commands for this case. Status 127 and empty stdout establish a dependency
+on external lookup. This negative control alone cannot count launches.
+Case 08 keeps the default pipeline behavior.
 
 ## Run
 
@@ -45,7 +53,7 @@ is 21. WARMUP_REPETITIONS defaults to 3.
 Results are written below results/ and ignored by git. The runner records:
 
 - executable path, SHA-256 and byte size;
-- repository and source-submodule revisions when available;
+- repository revision, committed source pin and local source revision when checked out;
 - exact correctness status and stdout/stderr hashes;
 - one wall-clock nanosecond observation per case, implementation and repetition;
 - min, p10, median and p90 wall time.
@@ -58,6 +66,9 @@ separate resource pass records user CPU seconds, system CPU seconds, maximum RSS
 major page faults and minor page faults. Set TIME_BIN explicitly to use another
 GNU-time executable. Resource measurements are separate from wall measurements
 so the timing wrapper does not contaminate the startup samples.
+All passes use the same parse-only flags, including `--ast-format none`.
+The source pin belongs to this repository. Identify separately which source
+and build flags produced each supplied binary.
 
 ## Comparison rules
 

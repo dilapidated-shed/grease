@@ -1,0 +1,66 @@
+#!/usr/bin/env grease
+# Run from the Grease checkout with an extracted, relocated package.
+set -eu -o pipefail
+assert [len(ARGV) === 1]
+var package_dir = $(realpath -- "$[ARGV[0]]")
+var root = $(pwd)
+make -s -f host/linux-d.mk verify OUTPUT="$package_dir"
+var work = $(mktemp -d)
+cd "$work"
+var grease = "$package_dir/bin/grease"
+var ysh = "$package_dir/bin/ysh"
+"$grease" --version | grep -Fx 'Implementation: native D translation (partial)'
+"$ysh" -c 'false ∨ echo canonical-grease' | grep -Fx canonical-grease
+
+# A rebuild can finish in the same second as its input.
+touch -d '@1700000000.1' older
+touch -d '@1700000000.4' newer
+"$grease" -c 'test newer -nt older && test older -ot newer'
+
+# Check filesystem effects independently of what the two native examples print.
+touch reserve
+test "$(stat -c %b reserve)" -eq 0
+"$grease" "$root/examples/fallocate-keep-size.ysh" reserve
+test "$(stat -c %s reserve)" -eq 0
+test "$(stat -c %b reserve)" -gt 0
+printf fragment > index-page
+printf pensieve > expected
+truncate -s 4096 index-page expected
+"$ysh" "$root/examples/ib-mapped-index.ysh" index-page
+cmp expected index-page
+
+var fixture = "$root/host/accelerometer.tsv"
+"$grease" "$root/examples/accelerometer-inspection.ysh" < "$fixture" > sample
+grep -Fx 'PASS Grease consumed accelerometer inspection' sample
+grep -Fx 'screen=+1 2/7,-2 3/7,+9' sample
+grep -v '^compact\.encode_status' "$fixture" > incomplete
+if "$grease" "$root/examples/accelerometer-inspection.ysh" < incomplete > rejection {
+  echo 'Accepted a record without encoding status' >&2
+  exit 1
+} else {
+  test "$?" -eq 5
+}
+grep -F 'compact accelerometer encoding was not ok' rejection
+
+# Copy independently. Altering one hard link must not damage the input.
+cp -a "$package_dir" altered
+var copy = "$work/altered"
+make -s -C "$root" -f host/linux-d.mk verify OUTPUT="$copy"
+printf 'extra' >> altered/bin/ysh
+if make -s -C "$root" -f host/linux-d.mk verify OUTPUT="$copy" > "$work/check.log" 2> "$work/check.err" {
+  echo 'Accepted a modified executable' >&2
+  exit 1
+}
+cp "$grease" altered/bin/grease
+make -s -C "$root" -f host/linux-d.mk verify OUTPUT="$copy"
+cd altered
+sed -i 's/^oils_revision.*/oils_revision\twrong/' receipts/build.tsv
+sha256sum bin/grease bin/ysh licenses/DMD.txt licenses/Oils.txt licenses/Phobos.txt receipts/build.tsv > SHA256SUMS
+if make -s -C "$root" -f host/linux-d.mk verify OUTPUT="$copy" > "$work/check.log" 2> "$work/check.err" {
+  echo 'Accepted a rehashed receipt for a different source' >&2
+  exit 1
+}
+cd "$root"
+make -s -f host/linux-d.mk verify OUTPUT="$package_dir"
+rm -rf -- "$work"
+echo 'PASS relocated Grease D package'

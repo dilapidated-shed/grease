@@ -2,8 +2,9 @@ name: grease-receipt
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, grease]
 
 permissions:
   contents: read
@@ -158,3 +159,11 @@ jobs:
             source-worktree/_bin/cxx-asan/ysh
           if-no-files-found: error
           retention-days: 7
+
+  native-parity:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: cpp-spec
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/native-icky.yml

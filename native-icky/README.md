@@ -78,6 +78,13 @@ required; the C result fields are not an assertion of public YSH object parity.
 
 ## Acceptance boundary
 
+On a pull request or a manual run of `grease-receipt`, the native comparison
+uses the executable that passed the same run's `cpp-spec` job. The digest
+in `native-icky.yml` comes from the [reference build](https://github.com/dilapidated-shed/grease/actions/runs/51269888531)
+for Oils `055efb95ebd34ef1e4a9b716f5dfbffb2dabafb8`. A new pin needs its own
+verified digest. The runner compares the executable's embedded revision
+with the candidate's gitlink before executing any parity fixture.
+
 The C fixture tests a real temporary directory, relative open/close/unlink,
 the external filesystem state, two-access-mode rejection, unknown flags,
 No such file or directory (ENOENT), borrowed cwd, double close, and stale
