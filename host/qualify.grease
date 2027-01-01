@@ -12,6 +12,16 @@ var ysh = "$package_dir/bin/ysh"
 "$grease" --version | grep -Fx 'Implementation: native D translation (partial)'
 "$ysh" -c 'false ∨ echo canonical-grease' | grep -Fx canonical-grease
 
+# Detect a stale interpreter even if its version string is unchanged.
+printf 'red blue\n' | "$grease" -c 'read -t 1 left right; write -- "$left:$right"' > read-result
+printf 'red:blue\n' > read-expected
+cmp read-expected read-result
+"$grease" -c 'compgen -A signal SIGUSR1' | grep -Fx SIGUSR1
+"$ysh" -c 'use ///ysh/math.ysh --all-provided; write -- $[identity(42)]; pp gc-stats_' > data 2> stats
+printf '42\n' > data-expected
+cmp data-expected data
+grep -Ex 'gc used_bytes=[0-9]+ free_bytes=[0-9]+ thread_allocated_bytes=[0-9]+ collections=[0-9]+' stats
+
 # A rebuild can finish in the same second as its input.
 touch -d '@1700000000.1' older
 touch -d '@1700000000.4' newer
